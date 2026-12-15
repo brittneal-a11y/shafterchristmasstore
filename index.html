@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Christmas Store inventory</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#160c0e);--ink:light-dark(#1b1012,#f6eeee);--mute:light-dark(#6b5a5d,#b9a6a9);--line:light-dark(#ead9dc,#3a2427);--card:light-dark(#fbf5f6,#22141a);--red:#8e0f24;--redink:light-dark(#8e0f24,#ff8a9b);--ok:light-dark(#11633a,#5fd394);--warn:light-dark(#9a5b00,#ffc35c);--gold:#f2b705}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+button,.btn{font:600 16px Archivo,sans-serif;min-height:46px;padding:0 18px;border-radius:10px;border:2px solid var(--red);background:transparent;color:var(--redink);cursor:pointer}
+button.solid{background:var(--red);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+input,select{font:16px Archivo,sans-serif;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+label{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--mute)}
+label.inline{display:flex;align-items:center;gap:8px;color:var(--ink)}label.inline input{width:22px;min-height:22px}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<!--
+  SETUP: paste your Firebase web config and the directors' email addresses below.
+  The same director emails go in firestore.rules.
+-->
+<script>
+window.SCS_CONFIG = {
+  firebase: {
+    apiKey: "AIzaSyCv4soNK4Qp5k420s50r2t9eZL5h-pAyE0",
+    authDomain: "shafter-christmas-store.firebaseapp.com",
+    projectId: "shafter-christmas-store",
+    storageBucket: "shafter-christmas-store.firebasestorage.app",
+    messagingSenderId: "270270184788",
+    appId: "1:270270184788:web:fcd884da55b5db71021cc1"
+  },
+  directors: ["brittneal@gmail.com", "wiebe01@hotmail.com", "katie.wiebe@gmail.com"],          // lowercase, Google sign-in
+  volunteerEmail: "volunteers@shafterchristmasstore.org" // the shared volunteer account
+};
+</script>
+
+<style>
+.top{background:var(--red);color:#fff}
+.top .wrap{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;padding-block:14px}
+.top h1{font-size:24px;font-weight:800}
+.who{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:14px}
+.who button{color:#fff;border-color:#fff;min-height:38px}
+#sync{font-weight:600;padding:6px 12px;border-radius:999px;background:#fff;color:var(--red)}
+#sync.off{background:var(--gold);color:#1b1012}
+nav{background:var(--red);border-top:1px solid rgba(255,255,255,.2)}
+nav .wrap{display:flex;gap:4px;overflow-x:auto}
+nav button{border:0;border-radius:0;color:#fff;opacity:.75;border-bottom:4px solid transparent;flex:none}
+nav button.on{opacity:1;border-bottom-color:var(--gold)}
+main{padding:22px 0 60px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:16px}
+.bar>label{flex:1 1 150px}.bar>label.grow{flex:3 1 260px}
+.note{color:var(--mute);font-size:14px;margin:6px 0 14px}
+.err{color:#c0392b;font-weight:600}
+</style>
+<header class="top"><div class="wrap">
+ <h1>Christmas Store inventory</h1>
+ <div class="who"><span id="sync">Starting…</span><span id="me"></span><button id="out" hidden>Sign out</button></div>
+</div></header>
+<nav id="nav" hidden><div class="wrap">
+ <button data-v="products" class="on">Products</button>
+ <button data-v="orders">Orders</button>
+ <button data-v="neworder" data-dir>New order</button>
+ <button data-v="import" data-dir>Import</button>
+</div></nav>
+
+<style>
+#signin{max-width:460px;margin:40px auto;display:grid;gap:18px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;display:grid;gap:12px}
+</style>
+<main class="wrap">
+<section id="signin" hidden>
+ <h2>Sign in</h2>
+ <div class="box"><h3>Directors</h3><button class="solid" id="g">Sign in with Google</button></div>
+ <form class="box" id="vol"><h3>Volunteers</h3><label>Volunteer password<input type="password" id="vpw" autocomplete="current-password"></label><button class="solid">Sign in</button><div class="err" id="serr"></div></form>
+</section>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:14px}@media(max-width:600px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+.pc{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;text-align:start;padding:0;color:inherit;min-height:0;font:inherit;display:flex;flex-direction:column}
+.pc img,.ph{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;display:block}
+.ph{display:grid;place-items:center;color:#9b8a8d;font-size:13px}
+.pc div{padding:10px 12px;display:grid;gap:4px}
+.pc b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:15px;line-height:1.25}
+.pc small{color:var(--mute);font-size:13px}
+.tags{display:flex;flex-wrap:wrap;gap:4px}
+.tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--line)}
+.tag.r{background:var(--red);color:#fff}.tag.g{background:var(--gold);color:#1b1012}
+.price{font-weight:800;color:var(--redink)}
+</style>
+<section id="products" hidden>
+ <div class="bar">
+  <label class="grow">Search<input id="q" placeholder="Name, barcode or store"></label>
+  <label>Category<select id="fc"></select></label>
+  <label>Age<select id="fa"></select></label>
+  <label>Gender<select id="fg"></select></label>
+  <label>2027 plan<select id="fp"></select></label>
+  <label class="inline"><input type="checkbox" id="fl">Leftovers only</label>
+ </div>
+ <p class="note" id="pcount"></p>
+ <div class="grid" id="pgrid"></div>
+</section>
+
+<style>
+details.ord{border:1px solid var(--line);border-radius:12px;margin-bottom:10px;background:var(--card)}
+details.ord summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;padding:14px 16px;cursor:pointer;list-style:none}
+details.ord summary b{font-size:17px}
+.prog{font-weight:700}.prog.ok{color:var(--ok)}.prog.part{color:var(--warn)}
+.ol{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:10px 12px;align-items:center;padding:8px 16px;border-top:1px solid var(--line)}
+.ol img,.ol .ph{width:56px;height:56px;border-radius:8px}
+</style>
+<section id="orders" hidden>
+ <div class="bar"><label class="grow">Search<input id="oq" placeholder="Order number, store or item"></label><label>Year<select id="oy"></select></label></div>
+ <p class="note" id="ocount"></p>
+ <div id="olist"></div>
+</section>
+
+<style>
+.ohead{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;margin-bottom:18px}
+.line{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;position:relative}
+.drop{width:120px;height:120px;border:2px dashed var(--line);border-radius:10px;display:grid;place-items:center;text-align:center;font-size:13px;color:var(--mute);cursor:pointer;background:#fff;overflow:hidden;padding:6px}
+.drop img{width:100%;height:100%;object-fit:contain}
+.drop.act{border-color:var(--gold)}
+.lf{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:10px}
+.lf .wide{grid-column:1/-1}
+.rm{position:absolute;top:8px;inset-inline-end:8px;min-height:34px;padding:0 10px;font-size:14px}
+.sug{grid-column:1/-1;display:grid;gap:6px}
+.sug>div{display:flex;gap:10px;align-items:center;font-size:14px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.sug img{width:40px;height:40px;object-fit:contain;background:#fff;border-radius:6px;flex:none}
+.sug button{min-height:34px;font-size:14px;margin-inline-start:auto;flex:none}
+.warnline{color:var(--warn);font-weight:600}
+.acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+@media(max-width:560px){.line{grid-template-columns:1fr}.drop{width:100%}}
+</style>
+<section id="neworder" hidden>
+ <h2 style="margin-bottom:14px">New order</h2>
+ <div class="ohead">
+  <label>Store<select id="nstore"></select></label>
+  <label>Order number<input id="nnum" autocomplete="off"></label>
+  <label>Order date<input type="date" id="ndate"></label>
+  <label>Expected delivery<input type="date" id="nexp"></label>
+  <label class="inline"><input type="checkbox" id="nin">Bought in store</label>
+ </div>
+ <p class="note">For each line, copy the product photo from the order page and paste it into the photo box (click the box first), or drop or choose a file.</p>
+ <div id="nlines"></div>
+ <div class="acts"><button id="nadd">+ Add line</button><button class="solid" id="nsave">Save order</button><span id="nmsg"></span></div>
+</section>
+
+<style>
+.prog-bar{height:14px;border-radius:7px;background:var(--line);overflow:hidden}.prog-bar i{display:block;height:100%;background:var(--red);width:0}
+#ilog{font-size:14px;color:var(--mute);white-space:pre-wrap}
+</style>
+<section id="import" hidden>
+ <h2 style="margin-bottom:10px">Import the 2026 workbook</h2>
+ <p class="note">Choose <b>scs-import-2026.json</b>. Importing again is safe: records are matched by ID and barcodes Sharon has taught the app are kept.</p>
+ <div class="box" style="max-width:640px">
+  <input type="file" id="ifile" accept=".json,application/json">
+  <div id="iprev"></div>
+  <button class="solid" id="igo" disabled>Import</button>
+  <div class="prog-bar"><i id="ibar"></i></div>
+  <div id="ilog"></div>
+ </div>
+</section>
+</main>
+
+<style>
+dialog{border:0;border-radius:16px;padding:0;max-width:min(680px,94vw);width:100%;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+.dl{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:18px;padding:20px}
+.dl img,.dl .ph{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;border-radius:12px}
+.df{display:grid;gap:10px}
+@media(max-width:560px){.dl{grid-template-columns:1fr}}
+</style>
+<dialog id="dlg"><form method="dialog" id="dform"></form></dialog>
+
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
+import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,writeBatch,setDoc,deleteDoc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
+{
+const C=window.SCS_CONFIG;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CATS=['Accessories','Action Figures','Arts and Crafts','Beauty','Blasters','Board Games','Dolls','Electronics','Lego','Outdoor','Plush','Pretend Play','RC Vehicles','Toddler Toys','Vehicles'];
+const AGES=['0-3','4-6','7-10','11-13','14+'];
+const GENDERS=['Boy','Girl','Neutral'];
+const PLANS=['Gift area','Gift if slot short','$1 table','Donate'];
+const STORES=['Amazon','Walmart','Target','Ulta',"Kohl's",'GameStop','Other'];
+// Pricing rule: 10% of cost, rounded down to a whole dollar, $2 to $5. Raffle items $10.
+const price=(cost,raffle)=>raffle?10:Math.min(5,Math.max(2,Math.floor((+cost||0)/10)));
+const money=n=>n==null||n===''?'—':'$'+(+n).toFixed(2);
+const img=(src,cls='')=>src&&/^data:image\//.test(src)?`<img src="${esc(src)}" alt="" class="${cls}" loading="lazy">`:`<span class="ph ${cls}">No photo</span>`;
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const opts=(list,first)=>(first?`<option value="">${first}</option>`:'')+list.map(v=>`<option>${esc(v)}</option>`).join('');
+
+const app=initializeApp(C.firebase);
+const auth=getAuth(app);
+const db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
+
+const S={products:new Map(),orders:new Map(),lines:new Map(),past:new Map(),pending:new Set(),director:false,view:'products',unsub:[]};
+
+/* ---------- sync status ---------- */
+function sync(){
+ const el=$('sync');
+ if(!navigator.onLine){el.textContent='Offline — saved on this device';el.className='off'}
+ else if(S.pending.size){el.textContent='Saving…';el.className=''}
+ else{el.textContent='All saved';el.className=''}
+}
+addEventListener('online',sync);addEventListener('offline',sync);
+
+/* ---------- auth ---------- */
+$('g').onclick=()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>$('serr').textContent=e.message);
+$('vol').onsubmit=e=>{e.preventDefault();$('serr').textContent='';signInWithEmailAndPassword(auth,C.volunteerEmail,$('vpw').value).catch(()=>$('serr').textContent='That password did not work.')};
+$('out').onclick=()=>signOut(auth);
+onAuthStateChanged(auth,u=>{
+ S.unsub.forEach(f=>f());S.unsub=[];
+ $('signin').hidden=!!u;$('nav').hidden=!u;$('out').hidden=!u;
+ if(!u){['products','orders','neworder','import'].forEach(v=>$(v).hidden=true);$('me').textContent='';sync();return}
+ S.director=C.directors.map(x=>x.toLowerCase()).includes((u.email||'').toLowerCase());
+ $('me').textContent=S.director?u.email:'Volunteer';
+ document.querySelectorAll('[data-dir]').forEach(b=>b.hidden=!S.director);
+ listen();show(S.view);
+});
+
+/* ---------- data ---------- */
+function listen(){
+ const map={products:'products',orders:'orders',lines:'lines',pastStock:'past'};
+ for(const [col,key] of Object.entries(map)){
+  S.unsub.push(onSnapshot(collection(db,col),{includeMetadataChanges:true},snap=>{
+   snap.docChanges().forEach(ch=>{if(ch.type==='removed')S[key].delete(ch.doc.id);else S[key].set(ch.doc.id,{...ch.doc.data(),id:ch.doc.id})});
+   snap.metadata.hasPendingWrites?S.pending.add(col):S.pending.delete(col);
+   sync();render();
+  },e=>{$('sync').textContent='Cannot load: '+e.code;$('sync').className='off'}));
+ }
+}
+let rt=null;
+function render(){clearTimeout(rt);rt=setTimeout(()=>{if(S.view==='products')renderProducts();if(S.view==='orders')renderOrders()},60)}
+
+/* ---------- navigation ---------- */
+function show(v){
+ S.view=v;
+ document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+ ['products','orders','neworder','import'].forEach(id=>$(id).hidden=id!==v);
+ if(v==='neworder'&&!$('nlines').children.length)initOrder();
+ render();
+}
+$('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(b)show(b.dataset.v)});
+
+/* ---------- products ---------- */
+$('fc').innerHTML=opts(CATS,'All');$('fa').innerHTML=opts(AGES,'All');$('fg').innerHTML=opts(GENDERS,'All');$('fp').innerHTML=opts(PLANS,'Any');
+['q','fc','fa','fg','fp','fl'].forEach(id=>$(id).addEventListener('input',render));
+const words=s=>String(s||'').toLowerCase().split(/\W+/).filter(w=>w.length>1);
+function renderProducts(){
+ const q=$('q').value.trim().toLowerCase(),c=$('fc').value,a=$('fa').value,g=$('fg').value,p=$('fp').value,l=$('fl').checked;
+ let list=[...S.products.values()].filter(x=>(!c||x.category===c)&&(!a||x.age===a)&&(!g||x.gender===g)&&(!p||x.y2026?.plan===p)&&(!l||x.y2026?.left>0)&&(!q||(x.name+' '+x.store+' '+(x.barcodes||[]).join(' ')).toLowerCase().includes(q)));
+ list.sort((x,y)=>x.name.localeCompare(y.name));
+ const left=list.reduce((n,x)=>n+(x.y2026?.left||0),0);
+ $('pcount').textContent=`${list.length} products · ${left} units left over from 2026`;
+ $('pgrid').innerHTML=list.slice(0,300).map(x=>{const y=x.y2026||{};return `<button class="pc" data-p="${esc(x.id)}">${img(x.photo)}<div><b>${esc(x.name)}</b><small>${esc([x.category,x.age,x.gender].filter(Boolean).join(' · '))}</small><span>${money(x.unitCost)} → <span class="price">$${price(x.unitCost,x.raffle)}</span></span><span class="tags">${x.raffle?'<span class="tag r">Raffle</span>':''}${y.bought?`<span class="tag">2026: ${y.bought} bought · ${y.left||0} left</span>`:''}${y.plan?`<span class="tag g">${esc(y.plan)}</span>`:''}</span></div></button>`}).join('')+(list.length>300?`<p class="note">Showing 300 of ${list.length}. Search or filter to narrow it down.</p>`:'');
+}
+$('pgrid').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b)openProduct(b.dataset.p)});
+function openProduct(id){
+ const x=S.products.get(id);if(!x)return;const y=x.y2026||{},d=!S.director?'disabled':'';
+ $('dform').innerHTML=`<div class="dl"><div>${img(x.photo)}</div><div class="df">
+  <label>Name<input name="name" value="${esc(x.name)}" ${d}></label>
+  <div class="lf"><label>Category<select name="category" ${d}>${opts(CATS,'—')}</select></label><label>Age<select name="age" ${d}>${opts(AGES,'—')}</select></label><label>Gender<select name="gender" ${d}>${opts(GENDERS,'—')}</select></label><label>Unit cost<input name="unitCost" type="number" step="0.01" min="0" value="${esc(x.unitCost)}" ${d}></label></div>
+  <label class="inline"><input type="checkbox" name="raffle" ${x.raffle?'checked':''} ${d}>Raffle item ($10)</label>
+  <label>2027 plan<select name="plan" ${d}>${opts(PLANS,'Not tagged')}</select></label>
+  <p class="note" style="margin:0">Sticker price: <b class="price">$${price(x.unitCost,x.raffle)}</b> · Store: ${esc(x.store||'—')}${y.bought?` · 2026: ${y.bought} bought, ${y.left||0} left, ${y.raffled||0} raffled, ${y.dollarTable||0} on the $1 table`:''}</p>
+  <p class="note" style="margin:0">Barcodes learned: ${(x.barcodes||[]).length?esc(x.barcodes.join(', ')):'none yet (Sharon teaches these while receiving)'}</p>
+  ${x.riskNote?`<p class="note" style="margin:0">Note: ${esc(x.riskNote)}</p>`:''}
+  <div class="acts"><button value="close">Close</button>${S.director?'<button class="solid" value="save" id="psave">Save</button>':''}</div></div></div>`;
+ const f=$('dform');f.category.value=x.category||'';f.age.value=x.age||'';f.gender.value=x.gender||'';f.plan.value=y.plan||'';
+ $('dlg').onclose=()=>{if($('dlg').returnValue!=='save')return;
+  const upd={name:f.name.value.trim()||x.name,category:f.category.value||null,age:f.age.value||null,gender:f.gender.value||null,unitCost:+f.unitCost.value||0,raffle:f.raffle.checked,y2026:{...y,plan:f.plan.value||null},updatedAt:serverTimestamp()};
+  setDoc(doc(db,'products',id),upd,{merge:true}).catch(e=>alert('Not saved: '+e.message));
+ };
+ $('dlg').showModal();
+}
+
+/* ---------- orders ---------- */
+$('oq').addEventListener('input',render);$('oy').addEventListener('input',render);
+function renderOrders(){
+ const years=[...new Set([...S.orders.values()].map(o=>o.year))].sort((a,b)=>b-a);
+ const oy=$('oy');if(oy.options.length!==years.length+1){const v=oy.value;oy.innerHTML=opts(years,'All');oy.value=v}
+ const byOrder=new Map();for(const l of S.lines.values()){if(!byOrder.has(l.orderId))byOrder.set(l.orderId,[]);byOrder.get(l.orderId).push(l)}
+ const q=$('oq').value.trim().toLowerCase(),yv=$('oy').value;
+ let list=[...S.orders.values()].filter(o=>(!yv||String(o.year)===yv)&&(!q||(o.orderNumber+' '+o.store+' '+(byOrder.get(o.id)||[]).map(l=>S.products.get(l.productId)?.name).join(' ')).toLowerCase().includes(q)));
+ list.sort((a,b)=>(b.orderDate||'').localeCompare(a.orderDate||''));
+ $('ocount').textContent=`${list.length} orders`;
+ $('olist').innerHTML=list.map(o=>{const ls=byOrder.get(o.id)||[],ord=ls.reduce((n,l)=>n+l.qtyOrdered,0),rec=ls.reduce((n,l)=>n+(l.qtyReceived||0),0);
+  return `<details class="ord"><summary><span><b>${esc(o.store)} · ${esc(o.orderNumber)}</b><br><small class="note">Ordered ${esc(o.orderDate||'—')}${o.inStore?' · in store':` · expected ${esc(o.expectedDate||'—')}`}</small></span><span class="prog ${rec>=ord?'ok':rec?'part':''}">${rec} of ${ord} received</span></summary>${ls.map(l=>{const p=S.products.get(l.productId)||{};return `<div class="ol">${img(p.photo)}<span>${esc(p.name||'Unknown product')}<br><small class="note">${money(l.unitCost)} each${p.raffle?' · raffle':''}</small></span><span>${l.qtyReceived||0} / ${l.qtyOrdered}</span></div>`}).join('')}${S.director&&!rec?`<div class="ol" style="grid-template-columns:1fr"><button type="button" data-del="${esc(o.id)}" style="justify-self:start">Delete this order</button></div>`:''}</details>`}).join('')||'<p class="note">No orders yet. Directors can import the 2026 workbook or add a new order.</p>';
+}
+
+$('olist').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;
+ if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to delete (nothing received yet)';return}
+ const id=b.dataset.del,wb=writeBatch(db);[...S.lines.values()].filter(l=>l.orderId===id).forEach(l=>wb.delete(doc(db,'lines',l.id)));wb.delete(doc(db,'orders',id));wb.commit().catch(x=>alert('Not deleted: '+x.message))});
+
+/* ---------- new order ---------- */
+$('nstore').innerHTML=opts(STORES);
+let activeLine=null,lineSeq=0;
+function initOrder(){
+ $('ndate').value=today();
+ let d=null;try{d=JSON.parse(localStorage.getItem('scs-order-draft')||'null')}catch(e){}
+ if(d&&d.lines?.length){['nstore','nnum','ndate','nexp'].forEach(k=>$(k).value=d[k]||$(k).value);$('nin').checked=!!d.nin;d.lines.forEach(addLine);$('nmsg').textContent='Draft restored.'}
+ else addLine();
+}
+function addLine(v={}){
+ const id='L'+(++lineSeq),el=document.createElement('div');el.className='line';el.id=id;
+ el.innerHTML=`<button class="rm" type="button" title="Remove line">Remove</button>
+  <div class="drop" tabindex="0" title="Click, then paste a photo">${v.photo?`<img src="${esc(v.photo)}" alt="">`:'Click here, then paste the photo, or drop it here'}</div>
+  <div class="lf">
+   <label class="wide">Item name<input data-k="name" value="${esc(v.name||'')}" autocomplete="off"></label>
+   <div class="sug"></div>
+   <label>Quantity<input data-k="qty" type="number" min="1" step="1" value="${esc(v.qty||1)}"></label>
+   <label>Unit cost ($)<input data-k="cost" type="number" min="0" step="0.01" value="${esc(v.cost||'')}"></label>
+   <label>Category<select data-k="category">${opts(CATS,'Fill in later')}</select></label>
+   <label>Age<select data-k="age">${opts(AGES,'Later')}</select></label>
+   <label>Gender<select data-k="gender">${opts(GENDERS,'Later')}</select></label>
+   <label class="inline"><input type="checkbox" data-k="raffle" ${v.raffle?'checked':''}>Raffle ($10)</label>
+   <span class="note pp"></span><button type="button" class="pick">Choose photo file</button>
+  </div><input type="file" accept="image/*" hidden>`;
+ el.dataset.photo=v.photo||'';el.dataset.pid=v.pid||'';
+ ['category','age','gender'].forEach(k=>el.querySelector(`[data-k=${k}]`).value=v[k]||'');
+ $('nlines').append(el);linePrice(el);return el;
+}
+function linePrice(el){const g=k=>el.querySelector(`[data-k=${k}]`);el.querySelector('.pp').innerHTML=`Sticker: <b class="price">$${price(g('cost').value,g('raffle').checked)}</b>${el.dataset.pid?' · linked to an existing product':''}`}
+async function toPhoto(file){
+ const bmp=await createImageBitmap(file),k=Math.min(1,240/Math.max(bmp.width,bmp.height));
+ const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
+ const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bmp,0,0,c.width,c.height);
+ return c.toDataURL('image/jpeg',0.72);
+}
+async function setPhoto(el,file){if(!file||!/^image\//.test(file.type))return;el.dataset.photo=await toPhoto(file);el.querySelector('.drop').innerHTML=`<img src="${el.dataset.photo}" alt="">`;draft()}
+$('nlines').addEventListener('click',e=>{
+ const el=e.target.closest('.line');if(!el)return;activeLine=el;
+ document.querySelectorAll('.drop').forEach(d=>d.classList.toggle('act',d.closest('.line')===el));
+ if(e.target.closest('.rm')){el.remove();if(!$('nlines').children.length)addLine();draft();return}
+ const use=e.target.closest('[data-use]');if(use){useProduct(el,use.dataset.use);return}
+  if(e.target.closest('.pick'))el.querySelector('input[type=file]').click();
+});
+$('nlines').addEventListener('change',e=>{const el=e.target.closest('.line');if(e.target.type==='file')setPhoto(el,e.target.files[0]);else{linePrice(el);draft()}});
+$('nlines').addEventListener('input',e=>{const el=e.target.closest('.line');if(!el)return;activeLine=el;if(e.target.dataset.k==='name'){el.dataset.pid='';suggest(el)}linePrice(el);draft()});
+$('nlines').addEventListener('focusin',e=>{const el=e.target.closest('.line');if(el){activeLine=el;document.querySelectorAll('.drop').forEach(d=>d.classList.toggle('act',d.closest('.line')===el))}});
+$('nlines').addEventListener('dragover',e=>e.preventDefault());
+$('nlines').addEventListener('drop',e=>{const el=e.target.closest('.line');if(!el)return;e.preventDefault();setPhoto(el,e.dataTransfer.files[0])});
+document.addEventListener('paste',e=>{
+ if(S.view!=='neworder')return;
+ const f=[...(e.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'))?.getAsFile();if(!f)return;
+ e.preventDefault();let el=activeLine&&activeLine.isConnected?activeLine:null;
+ if(!el||el.dataset.photo)el=[...$('nlines').children].find(l=>!l.dataset.photo)||addLine();
+ activeLine=el;setPhoto(el,f);
+});
+function suggest(el){
+ const box=el.querySelector('.sug'),w=words(el.querySelector('[data-k=name]').value);
+ if(w.length<2){box.innerHTML='';return}
+ const score=n=>{const t=new Set(words(n));return w.filter(x=>t.has(x)).length/w.length};
+ const prods=[...S.products.values()].map(p=>[score(p.name),p]).filter(a=>a[0]>=.6).sort((a,b)=>b[0]-a[0]).slice(0,3);
+ const past=[...S.past.values()].map(p=>[score(p.name+' '+(p.managerName||'')),p]).filter(a=>a[0]>=.6).sort((a,b)=>b[0]-a[0]).slice(0,2);
+ box.innerHTML=prods.map(([,p])=>{const y=p.y2026||{};return `<div>${img(p.photo)}<span>${esc(p.name)}${y.left?` <span class="warnline">· ${y.left} left over from 2026${y.plan?' ('+esc(y.plan)+')':''}</span>`:''}</span><button type="button" data-use="${esc(p.id)}">Same item</button></div>`}).join('')
+  +past.map(([,p])=>`<div><span class="warnline">Older stock: ${esc(p.name)} · ${p.kind==='saleTable'?'was on the $1 table'+(p.started2026!=null?` (sold ${p.sold2026} of ${p.started2026})`:''):'carryover'+(p.plan2027?' · '+esc(p.plan2027):'')}</span></div>`).join('');
+}
+function useProduct(el,id){const p=S.products.get(id);if(!p)return;const s=(k,v)=>{const i=el.querySelector(`[data-k=${k}]`);if(v!=null&&v!=='')i.type==='checkbox'?i.checked=!!v:i.value=v};
+ s('name',p.name);s('category',p.category);s('age',p.age);s('gender',p.gender);s('raffle',p.raffle);if(!el.querySelector('[data-k=cost]').value)s('cost',p.unitCost);
+ el.dataset.pid=id;if(!el.dataset.photo&&p.photo){el.dataset.photo=p.photo;el.querySelector('.drop').innerHTML=`<img src="${esc(p.photo)}" alt="">`}
+ el.querySelector('.sug').innerHTML='';linePrice(el);draft()}
+const readLine=el=>{const g=k=>el.querySelector(`[data-k=${k}]`);return{name:g('name').value.trim(),qty:+g('qty').value||0,cost:g('cost').value,category:g('category').value,age:g('age').value,gender:g('gender').value,raffle:g('raffle').checked,photo:el.dataset.photo,pid:el.dataset.pid}};
+let dt=null;
+function draft(){clearTimeout(dt);dt=setTimeout(()=>{const d={nstore:$('nstore').value,nnum:$('nnum').value,ndate:$('ndate').value,nexp:$('nexp').value,nin:$('nin').checked,lines:[...$('nlines').children].map(readLine)};try{localStorage.setItem('scs-order-draft',JSON.stringify(d))}catch(e){try{d.lines.forEach(l=>l.photo='');localStorage.setItem('scs-order-draft',JSON.stringify(d))}catch(x){}}},400)}
+['nstore','nnum','ndate','nexp','nin'].forEach(k=>$(k).addEventListener('input',draft));
+$('nadd').onclick=()=>{activeLine=addLine();activeLine.querySelector('[data-k=name]').focus()};
+$('nsave').onclick=async()=>{
+ const msg=$('nmsg'),num=$('nnum').value.trim(),st=$('nstore').value,od=$('ndate').value;
+ const ls=[...$('nlines').children].map(readLine).filter(l=>l.name||l.photo||l.cost);
+ const bad=[];if(!num)bad.push('order number');if(!od)bad.push('order date');if(!ls.length)bad.push('at least one line');
+ ls.forEach((l,i)=>{const m=[!l.name&&'name',!l.photo&&'photo',!(l.qty>0)&&'quantity',l.cost===''&&'cost'].filter(Boolean);if(m.length)bad.push(`line ${i+1}: ${m.join(', ')}`)});
+ if(bad.length){msg.innerHTML=`<span class="err">Missing ${esc(bad.join('; '))}</span>`;return}
+ const oid=num.replace(/[^\w-]/g,'_');
+ if(S.orders.has(oid)){msg.innerHTML='<span class="err">That order number is already saved.</span>';return}
+ const b=writeBatch(db),year=+od.slice(0,4);
+ b.set(doc(db,'orders',oid),{orderNumber:num,store:st,inStore:$('nin').checked,orderDate:od,expectedDate:$('nexp').value||null,year,createdAt:serverTimestamp()});
+ ls.forEach((l,i)=>{
+  let pid=l.pid;
+  if(!pid){pid='p'+Date.now().toString(36)+i;b.set(doc(db,'products',pid),{name:l.name,photo:l.photo,category:l.category||null,age:l.age||null,gender:l.gender||null,unitCost:+l.cost,store:st,raffle:l.raffle,firstYear:year,barcodes:[],createdAt:serverTimestamp()})}
+  else if(l.raffle!==!!S.products.get(pid)?.raffle)b.set(doc(db,'products',pid),{raffle:l.raffle},{merge:true});
+  b.set(doc(db,'lines',`${oid}__${pid}__${i}`),{orderId:oid,productId:pid,qtyOrdered:l.qty,qtyReceived:0,unitCost:+l.cost});
+ });
+ $('nsave').disabled=true;msg.textContent='Saving…';
+ b.commit().then(()=>{msg.textContent='Saved.'}).catch(e=>{msg.innerHTML=`<span class="err">Not saved: ${esc(e.message)}</span>`}).finally(()=>$('nsave').disabled=false);
+ // An offline commit resolves only when it syncs, so clear the form right away: the write is queued on this device.
+ try{localStorage.removeItem('scs-order-draft')}catch(e){}
+ $('nlines').innerHTML='';$('nnum').value='';$('nexp').value='';addLine();
+ msg.textContent=navigator.onLine?'Saving…':'Saved on this device. It will sync when you are back online.';
+};
+
+/* ---------- import ---------- */
+let IMP=null;
+$('ifile').onchange=async e=>{
+ const f=e.target.files[0];IMP=null;$('igo').disabled=true;if(!f)return;
+ try{const d=JSON.parse(await f.text());if(d.format!=='scs-import-1')throw new Error('This is not an import file from the converter.');IMP=d;
+  const units=d.lines.reduce((n,l)=>n+l.qtyOrdered,0);
+  $('iprev').innerHTML=`<p><b>${d.products.length}</b> products (${d.products.filter(p=>p.photo).length} with photos) · <b>${d.orders.length}</b> orders · <b>${d.lines.length}</b> lines · <b>${units}</b> units · <b>${d.pastStock.length}</b> older stock records</p>${S.products.size?`<p class="warnline">${S.products.size} products are already in the app. Importing again updates them.</p>`:''}`;
+  $('igo').disabled=false;
+ }catch(x){$('iprev').innerHTML=`<p class="err">${esc(x.message)}</p>`}
+};
+$('igo').onclick=async()=>{
+ if(!IMP)return;$('igo').disabled=true;const log=$('ilog');log.textContent='';
+ const ops=[];
+ IMP.products.forEach(p=>{const {id,...v}=p;if(S.products.has(id))delete v.barcodes;ops.push(['products',id,v])});
+ IMP.orders.forEach(o=>{const {id,...v}=o;ops.push(['orders',id,v])});
+ IMP.lines.forEach(l=>ops.push(['lines',`${l.orderId}__${l.productId}__r${l.sheetRow}`,l]));
+ IMP.pastStock.forEach(p=>{const {id,...v}=p;ops.push(['pastStock',id,v])});
+ IMP.seasons.forEach(s=>{const {id,...v}=s;ops.push(['seasons',id,v])});
+ // Batches stay well under Firestore's 10 MB / 500-write limits (photos are ~7 KB each)
+ let done=0;
+ for(let i=0;i<ops.length;i+=200){
+  const b=writeBatch(db);ops.slice(i,i+200).forEach(([c,id,v])=>b.set(doc(db,c,id),v,{merge:true}));
+  try{await b.commit()}catch(e){log.textContent+=`Stopped: ${e.message}\n`;$('igo').disabled=false;return}
+  done=Math.min(ops.length,i+200);$('ibar').style.width=(done/ops.length*100)+'%';log.textContent=`Wrote ${done} of ${ops.length} records…`;
+ }
+ log.textContent=`Done: ${ops.length} records imported.`+(IMP.problems.length?`\nCheck these sheet rows: ${IMP.problems.map(p=>p.row+' ('+p.missing.join(', ')+')').join('; ')}`:'');
+};
+
+sync();
+}
+</script>
+</body>
+</html>
