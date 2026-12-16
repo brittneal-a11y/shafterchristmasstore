@@ -39,7 +39,8 @@ window.SCS_CONFIG = {
     appId: "1:270270184788:web:fcd884da55b5db71021cc1"
   },
   directors: ["brittneal@gmail.com", "wiebe01@hotmail.com", "katie.wiebe@gmail.com"],          // lowercase, Google sign-in
-  volunteerEmail: "volunteers@shafterchristmasstore.org" // the shared volunteer account
+  volunteerEmail: "volunteers@shafterchristmasstore.org", // the shared volunteer account
+  lookupUrl: "https://scs-upc.brittneal.workers.dev/"     // barcode lookup relay (Cloudflare)
 };
 </script>
 
@@ -66,6 +67,7 @@ main{padding:22px 0 60px}
  <div class="who"><span id="sync">Starting…</span><span id="me"></span><button id="out" hidden>Sign out</button></div>
 </div></header>
 <nav id="nav" hidden><div class="wrap">
+ <button data-v="receive">Receive</button>
  <button data-v="products" class="on">Products</button>
  <button data-v="orders">Orders</button>
  <button data-v="neworder" data-dir>New order</button>
@@ -82,6 +84,50 @@ main{padding:22px 0 60px}
  <h2>Sign in</h2>
  <div class="box"><h3>Directors</h3><button class="solid" id="g">Sign in with Google</button></div>
  <form class="box" id="vol"><h3>Volunteers</h3><label>Volunteer password<input type="password" id="vpw" autocomplete="current-password"></label><button class="solid">Sign in</button><div class="err" id="serr"></div></form>
+</section>
+
+<style>
+#receive{padding-top:4px}
+.rtop{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;margin-bottom:12px}
+#rscan{font:700 clamp(22px,3vw,30px)/1.2 ui-monospace,Menlo,monospace;padding:18px 20px;border:4px solid var(--red);border-radius:14px;min-height:72px}
+#rscan::placeholder{font:600 20px Archivo,sans-serif}
+.rstat{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:15px;margin-bottom:14px}
+.rstat b{font-size:22px}
+.boxbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.boxbar strong{font-size:20px}
+.rgrid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;align-items:start}
+.lastcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px}
+.lastcard .row{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;align-items:center}
+.lastcard img,.lastcard .ph{width:110px;height:110px;object-fit:contain;background:#fff;border-radius:10px}
+.lastcard h3{font-size:20px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}.btns button{min-height:48px}
+.pricebtns button{min-width:60px}
+.sticker{width:2.25in;height:1.25in;background:#fff;color:#000;border:1px dashed #999;border-radius:6px;padding:.05in .08in;display:grid;grid-template-rows:auto 1fr auto;font-family:Arial,Helvetica,sans-serif;overflow:hidden}
+.sticker .sp{display:flex;justify-content:space-between;align-items:baseline;line-height:1}
+.sticker .pr{font-size:.38in;font-weight:900}.sticker .rf{font-size:.12in;font-weight:800;border:2px solid #000;padding:0 .03in}
+.sticker svg{width:100%;height:.5in;display:block}
+.sticker .nm{font-size:.085in;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sticker .bx{font-size:.5in;font-weight:900;text-align:center;line-height:1}
+.pick{background:var(--card);border:3px solid var(--gold);border-radius:14px;padding:14px;display:grid;gap:12px}
+.pick h3{font-size:20px}
+.best{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;align-items:center;background:var(--bg);border-radius:12px;padding:10px}
+.best img,.best .ph{width:120px;height:120px;object-fit:contain;background:#fff;border-radius:10px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;max-height:62vh;overflow:auto}
+.pgrid{grid-auto-rows:max-content}.pgrid .pc small{font-size:12px}.pc img,.pc .ph{flex:none}
+.flash{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .5s;z-index:50}
+.flash.ok{background:rgba(24,160,88,.35);opacity:1;transition:none}.flash.ask{background:rgba(242,183,5,.35);opacity:1;transition:none}.flash.bad{background:rgba(192,57,43,.35);opacity:1;transition:none}
+.msg{font-weight:700;font-size:18px}.msg.ok{color:var(--ok)}.msg.ask{color:var(--warn)}.msg.bad{color:#c0392b}
+.waiting{background:var(--card);border:1px solid var(--gold);border-radius:12px;padding:12px}
+@media(max-width:820px){.rgrid{grid-template-columns:1fr}}
+@media print{body>*:not(#printarea){display:none!important}#printarea{display:block!important}#printarea .sticker{border:0;border-radius:0;page-break-after:always}@page{size:2.25in 1.25in;margin:0}}
+#printarea{display:none}
+</style>
+<section id="receive" hidden>
+ <div class="rtop"><input id="rscan" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Scan an item or a box label"><button id="nobc">No barcode</button></div>
+ <div class="rstat"><span>Today: <b id="rtoday">0</b> received</span><span class="note" style="margin:0">After a break, scan once to wake the scanner. Every scan flashes the screen. No flash = scan again.</span></div>
+ <div class="boxbar" id="boxbar"></div>
+ <div id="rwait"></div>
+ <div class="rgrid" style="margin-top:14px"><div id="rmain"></div><div id="rlast"></div></div>
 </section>
 
 <style>
@@ -191,6 +237,7 @@ details.ord summary b{font-size:17px}
   <button class="solid" id="ogo" disabled>Import orders</button>
   <div id="olog"></div>
  </div>
+ <div class="box" style="max-width:640px;margin-bottom:28px"><b>Clean up</b><span class="note" id="orph"></span><button id="orphgo" hidden>Delete products that aren't on any order</button></div>
  <h2 style="margin-bottom:10px">Import the 2026 workbook (one time)</h2>
  <p class="note">Choose <b>scs-import-2026.json</b>. Importing again is safe: records are matched by ID and barcodes Sharon has taught the app are kept.</p>
  <div class="box" style="max-width:640px">
@@ -213,10 +260,11 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 </style>
 <dialog id="dlg"><form method="dialog" id="dform"></form></dialog>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,writeBatch,setDoc,deleteDoc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,writeBatch,setDoc,deleteDoc,serverTimestamp,increment,arrayUnion,arrayRemove} from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 {
 const C=window.SCS_CONFIG;
 const $=id=>document.getElementById(id);
@@ -237,8 +285,8 @@ const app=initializeApp(C.firebase);
 const auth=getAuth(app);
 const db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
 
-const VIEWS=['products','orders','neworder','review','import'];
-const S={products:new Map(),orders:new Map(),lines:new Map(),past:new Map(),pending:new Set(),director:false,view:'products',unsub:[]};
+const VIEWS=['receive','products','orders','neworder','review','import'];
+const S={items:new Map(),boxes:new Map(),products:new Map(),orders:new Map(),lines:new Map(),past:new Map(),pending:new Set(),director:false,view:'products',unsub:[]};
 
 /* ---------- sync status ---------- */
 function sync(){
@@ -256,16 +304,17 @@ $('out').onclick=()=>signOut(auth);
 onAuthStateChanged(auth,u=>{
  S.unsub.forEach(f=>f());S.unsub=[];
  $('signin').hidden=!!u;$('nav').hidden=!u;$('out').hidden=!u;
- if(!u){VIEWS.forEach(v=>$(v).hidden=true);$('me').textContent='';sync();return}
+ if(!u){S.started=0;VIEWS.forEach(v=>$(v).hidden=true);$('me').textContent='';sync();return}
  S.director=C.directors.map(x=>x.toLowerCase()).includes((u.email||'').toLowerCase());
  $('me').textContent=S.director?u.email:'Volunteer';
  document.querySelectorAll('[data-dir]').forEach(b=>b.hidden=!S.director);
+ if(!S.started){S.started=1;S.view=S.director?'products':'receive'}
  listen();show(S.view);
 });
 
 /* ---------- data ---------- */
 function listen(){
- const map={products:'products',orders:'orders',lines:'lines',pastStock:'past'};
+ const map={products:'products',orders:'orders',lines:'lines',pastStock:'past',items:'items',boxes:'boxes'};
  for(const [col,key] of Object.entries(map)){
   S.unsub.push(onSnapshot(collection(db,col),{includeMetadataChanges:true},snap=>{
    snap.docChanges().forEach(ch=>{if(ch.type==='removed')S[key].delete(ch.doc.id);else S[key].set(ch.doc.id,{...ch.doc.data(),id:ch.doc.id})});
@@ -275,7 +324,7 @@ function listen(){
  }
 }
 let rt=null;
-function render(){clearTimeout(rt);rt=setTimeout(()=>{if(S.view==='products')renderProducts();if(S.view==='orders')renderOrders();if(S.view==='review')renderReview();const n=[...S.products.values()].filter(p=>p.needsReview).length;$('rvn').textContent=n?`(${n})`:''},60)}
+function render(){clearTimeout(rt);rt=setTimeout(()=>{if(S.view==='products')renderProducts();if(S.view==='orders')renderOrders();if(S.view==='review')renderReview();if(S.view==='receive')renderReceive();if(S.view==='import')renderOrph();const n=[...S.products.values()].filter(p=>p.needsReview).length+[...S.items.values()].filter(i=>i.held&&i.raffleSuggested).length;$('rvn').textContent=n?`(${n})`:''},60)}
 
 /* ---------- navigation ---------- */
 function show(v){
@@ -332,12 +381,17 @@ function renderOrders(){
  list.sort((a,b)=>(b.orderDate||'').localeCompare(a.orderDate||''));
  $('ocount').textContent=`${list.length} orders`;
  $('olist').innerHTML=list.map(o=>{const ls=byOrder.get(o.id)||[],ord=ls.reduce((n,l)=>n+l.qtyOrdered,0),rec=ls.reduce((n,l)=>n+(l.qtyReceived||0),0);
-  return `<details class="ord"><summary><span><b>${esc(o.store)} · ${esc(o.orderNumber)}</b><br><small class="note">Ordered ${esc(o.orderDate||'—')}${o.inStore?' · in store':` · expected ${esc(o.expectedDate||'—')}`}</small></span><span class="prog ${rec>=ord?'ok':rec?'part':''}">${rec} of ${ord} received</span></summary>${ls.map(l=>{const p=S.products.get(l.productId)||{};return `<div class="ol">${img(p.photo)}<span>${esc(p.name||'Unknown product')}<br><small class="note">${money(l.unitCost)} each${p.raffle?' · raffle':''}</small></span><span>${l.qtyReceived||0} / ${l.qtyOrdered}</span></div>`}).join('')}${S.director&&!rec?`<div class="ol" style="grid-template-columns:1fr"><button type="button" data-del="${esc(o.id)}" style="justify-self:start">Delete this order</button></div>`:''}</details>`}).join('')||'<p class="note">No orders yet. Directors can import the 2026 workbook or add a new order.</p>';
+  return `<details class="ord"><summary><span><b>${esc(o.store)} · ${esc(o.orderNumber)}</b><br><small class="note">Ordered ${esc(o.orderDate||'—')}${o.inStore?' · in store':` · expected ${esc(o.expectedDate||'—')}`}</small></span><span class="prog ${rec>=ord?'ok':rec?'part':''}">${rec} of ${ord} received</span></summary>${ls.map(l=>{const p=S.products.get(l.productId)||{};return `<div class="ol">${img(p.photo)}<span>${esc(p.name||'Unknown product')}<br><small class="note">${money(l.unitCost)} each${p.raffle?' · raffle':''}</small></span><span>${l.qtyReceived||0} / ${l.qtyOrdered}</span></div>`}).join('')}${S.director&&(!rec||/-TEST$|^unlisted-/.test(o.id))?`<div class="ol" style="grid-template-columns:1fr"><button type="button" data-del="${esc(o.id)}" style="justify-self:start">Delete this ${rec?'test ':''}order</button></div>`:''}</details>`}).join('')||'<p class="note">No orders yet. Directors can import the 2026 workbook or add a new order.</p>';
 }
 
 $('olist').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;
- if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to delete (nothing received yet)';return}
- const id=b.dataset.del,wb=writeBatch(db);[...S.lines.values()].filter(l=>l.orderId===id).forEach(l=>wb.delete(doc(db,'lines',l.id)));wb.delete(doc(db,'orders',id));wb.commit().catch(x=>alert('Not deleted: '+x.message))});
+ if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again: deletes the order and any products only it used';return}
+ const id=b.dataset.del,wb=writeBatch(db),mine=[...S.lines.values()].filter(l=>l.orderId===id);
+ mine.forEach(l=>wb.delete(doc(db,'lines',l.id)));wb.delete(doc(db,'orders',id));
+ [...S.items.values()].filter(i=>i.orderId===id).forEach(i=>wb.delete(doc(db,'items',i.id)));
+ // Products that only this order used go too; products on other orders (or from 2026) stay.
+ new Set(mine.map(l=>l.productId)).forEach(pid=>{if(![...S.lines.values()].some(l=>l.productId===pid&&l.orderId!==id))wb.delete(doc(db,'products',pid))});
+ wb.commit().catch(x=>alert('Not deleted: '+x.message))});
 
 /* ---------- new order ---------- */
 $('nstore').innerHTML=opts(STORES);
@@ -436,6 +490,193 @@ $('nsave').onclick=async()=>{
  msg.textContent=navigator.onLine?'Saving…':'Saved on this device. It will sync when you are back online.';
 };
 
+/* ---------- receiving ---------- */
+const ALPH='0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const ITEM_RE=/^S\d[0-9A-Z]{4}$/,BOX_RE=/^BX\d{1,4}$/i;
+const R={box:null,last:null,pick:null,lastOrder:null,audio:null,learned:null};
+try{R.box=localStorage.getItem('scs-box')}catch(e){}
+const yearNow=()=>new Date().getFullYear();
+function newItemId(){for(;;){let id='S'+(yearNow()%10);for(let i=0;i<4;i++)id+=ALPH[Math.floor(Math.random()*32)];if(!S.items.has(id))return id}}
+const openLines=pid=>[...S.lines.values()].filter(l=>(l.qtyReceived||0)<l.qtyOrdered&&(!pid||l.productId===pid)).sort((a,b)=>String(a.expectedDate||S.orders.get(a.orderId)?.expectedDate||'9').localeCompare(String(b.expectedDate||S.orders.get(b.orderId)?.expectedDate||'9')));
+const byCode=code=>[...S.products.values()].filter(p=>(p.barcodes||[]).includes(code));
+const byCandidate=code=>[...S.products.values()].filter(p=>(p.upcCandidates||[]).includes(code));
+
+function beep(ok){try{R.audio=R.audio||new AudioContext();const o=R.audio.createOscillator(),g=R.audio.createGain();o.frequency.value=ok?880:330;g.gain.value=.08;o.connect(g);g.connect(R.audio.destination);o.start();o.stop(R.audio.currentTime+(ok?.12:.3))}catch(e){}}
+function flash(kind){const f=$('flash');f.className='flash '+kind;requestAnimationFrame(()=>requestAnimationFrame(()=>f.className='flash'));beep(kind==='ok')}
+document.addEventListener('click',()=>{try{R.audio=R.audio||new AudioContext()}catch(e){}},{once:true});
+
+function stickerHTML(it,p){
+ const raffle=it.area==='raffle';
+ return `<div class="sticker"><div class="sp"><span class="pr">$${esc(it.price)}</span>${raffle?'<span class="rf">RAFFLE</span>':''}</div><svg class="bc" data-code="${esc(it.id)}"></svg><div class="nm">${esc(it.id)} · ${esc(p?.name||'')}</div></div>`;
+}
+function drawBarcodes(root){root.querySelectorAll('svg.bc').forEach(s=>{try{JsBarcode(s,s.dataset.code,{format:'CODE128',width:2,height:40,marginTop:0,marginBottom:0,marginLeft:22,marginRight:22,displayValue:false})}catch(e){}})}
+function printStickers(html){const a=$('printarea');a.innerHTML=html;drawBarcodes(a);setTimeout(()=>{window.print();a.innerHTML=''},50)}
+
+/* box labels */
+function boxBar(){
+ const b=R.box&&S.boxes.get(R.box),n=b?[...S.items.values()].filter(i=>i.boxId===R.box).length:0;
+ $('boxbar').innerHTML=b?`<span>Now filling</span><strong>${esc(b.id)} · ${esc(b.category)}</strong><span class="note" style="margin:0">${n} item(s)</span><button type="button" id="bxchg">Change box</button><button type="button" id="bxprint">Print box label</button>`
+  :`<strong>No box chosen</strong><span class="note" style="margin:0">Scan a box label, or start a new box.</span><button type="button" id="bxchg">Choose or start a box</button>`;
+ $('bxchg').onclick=boxDialog;const pr=$('bxprint');if(pr)pr.onclick=()=>printBoxLabel(b);
+}
+function setBox(id){R.box=id;try{localStorage.setItem('scs-box',id)}catch(e){}boxBar();focusScan()}
+function nextBoxId(){const n=Math.max(0,...[...S.boxes.keys()].map(k=>+k.slice(2)||0))+1;return 'BX'+String(n).padStart(2,'0')}
+function boxDialog(code){
+ const known=[...S.boxes.values()].sort((a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true}));
+ const newId=typeof code==='string'?code:nextBoxId();
+ $('dform').innerHTML=`<div class="df" style="padding:20px"><h2>Boxes</h2>
+  ${typeof code==='string'?`<p>Box label <b>${esc(code)}</b> is new. What goes in it?</p>`:''}
+  <label>New box ${esc(newId)}: category<select name="bcat">${opts([...CATS,'Misc','$1 table','Raffle'])}</select></label>
+  <div class="btns"><button class="solid" value="new">Start ${esc(newId)}</button><button value="close">Cancel</button></div>
+  ${known.length&&typeof code!=='string'?`<h3 style="margin-top:12px">Or keep filling one</h3><div class="btns">${known.map(b=>`<button type="button" data-box="${esc(b.id)}">${esc(b.id)} · ${esc(b.category)}</button>`).join('')}</div>`:''}</div>`;
+ $('dform').onclick=e=>{const k=e.target.closest('[data-box]');if(k){$('dlg').close('pick');setBox(k.dataset.box)}};
+ $('dlg').onclose=()=>{$('dform').onclick=null;if($('dlg').returnValue!=='new')return focusScan();
+  const cat=$('dform').bcat.value,b={category:cat,location:"Sharon's",createdAt:serverTimestamp()};
+  setDoc(doc(db,'boxes',newId),b).catch(x=>alert('Box not saved: '+x.message));S.boxes.set(newId,{...b,id:newId});setBox(newId);printBoxLabel({id:newId,category:cat},true)};
+ $('dlg').showModal();
+}
+function printBoxLabel(b,ask){
+ const html=`<div class="sticker"><div class="bx">${esc(b.id)}</div><svg class="bc" data-code="${esc(b.id)}"></svg><div class="nm" style="text-align:center;font-size:.13in;font-weight:700">${esc(b.category)}</div></div>`;
+ if(ask){$('rmain').innerHTML=`<div class="lastcard"><h3>Box ${esc(b.id)} started</h3><div>${html}</div><div class="btns"><button class="solid" type="button" id="bxp">Print box label</button></div></div>`;drawBarcodes($('rmain'));$('bxp').onclick=()=>printStickers(html)}
+ else printStickers(html);
+}
+
+/* scanning */
+function focusScan(){if(S.view!=='receive')return;const a=document.activeElement;if($('dlg').open)return;if(a&&a!==$('rscan')&&a.matches('input:not(#rscan),select,textarea'))return;$('rscan').focus({preventScroll:true})}
+$('rscan').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();const v=$('rscan').value.trim();$('rscan').value='';if(v)handleScan(v)}});
+document.addEventListener('click',e=>{if(S.view==='receive'&&!e.target.closest('input,select,textarea,button,dialog'))focusScan()});
+function logScan(code,mode,extra={}){setDoc(doc(db,'scans','s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),{code,mode,at:serverTimestamp(),...extra}).catch(()=>{})}
+
+function handleScan(raw){
+ const code=raw.trim().toUpperCase();
+ if(BOX_RE.test(code)){const id='BX'+code.slice(2).padStart(2,'0');flash('ok');if(S.boxes.has(id))setBox(id);else boxDialog(id);return}
+ if(ITEM_RE.test(code)){const it=S.items.get(code);if(!it){flash('bad');msgMain('bad',`Sticker ${code} isn't in the app.`);return}flash('ok');R.last=code;renderLast();msgMain('ok','That item already has its sticker. You can reprint it on the right.');return}
+ const digits=raw.trim();
+ const known=byCode(digits);
+ if(known.length){
+  const withOpen=known.find(p=>openLines(p.id).length);
+  if(withOpen)return receive(withOpen.id,'barcode',digits);
+  flash('ask');R.pick={code:digits,extraFor:known[0].id};renderPick();return;
+ }
+ const cand=byCandidate(digits).find(p=>openLines(p.id).length);
+ if(cand)return receive(cand.id,'candidate',digits);
+ flash('ask');R.pick={code:digits,lookup:null,looking:!!C.lookupUrl};renderPick();
+ if(C.lookupUrl)lookup(digits);
+}
+async function lookup(code){
+ try{const r=await fetch(C.lookupUrl+'?upc='+encodeURIComponent(code));const d=await r.json();
+  if(!R.pick||R.pick.code!==code)return;
+  R.pick.looking=false;R.pick.lookup=d;
+  if(d.found){const ranked=rankOpen(d.title+' '+(d.brand||''));const [a,b]=ranked;
+   if(a&&a.score>=.7&&(!b||b.score<=.35)){R.pick=null;receive(a.p.id,'lookup',code,`Matched by barcode lookup: "${d.title}"`);return}}
+  renderPick();
+ }catch(e){if(R.pick&&R.pick.code===code){R.pick.looking=false;R.pick.lookup={error:true};renderPick()}}
+}
+function rankOpen(title){
+ const tw=new Set(words(title)),nums=new Set((title.match(/\b\d{4,6}\b/g)||[]));
+ const ids=new Set(openLines().map(l=>l.productId));
+ return [...ids].map(id=>S.products.get(id)).filter(Boolean).map(p=>{const pw=words(p.name).slice(0,10);let sc=pw.length?pw.filter(w=>tw.has(w)).length/Math.min(pw.length,Math.max(tw.size,1)):0;if((p.name.match(/\b\d{4,6}\b/g)||[]).some(n=>nums.has(n)))sc+=.5;return{p,score:Math.min(1,sc)}}).sort((a,b)=>b.score-a.score);
+}
+function msgMain(kind,text){$('rmain').innerHTML=`<p class="msg ${kind}">${esc(text)}</p>`}
+
+function renderPick(filter=''){
+ const P=R.pick;if(!P){$('rmain').innerHTML='';return}
+ if(P.extraFor){const p=S.products.get(P.extraFor),got=[...S.lines.values()].filter(l=>l.productId===p.id).reduce((n,l)=>n+(l.qtyReceived||0),0);
+  $('rmain').innerHTML=`<div class="pick"><h3>All ordered units are already received</h3><div class="best">${img(p.photo)}<div><b>${esc(p.name)}</b><p class="note">${got} received so far. Is this an extra one?</p><div class="btns"><button class="solid" type="button" id="pkextra">Yes, receive one more</button><button type="button" id="pkno">No, cancel</button></div></div></div></div>`;
+  $('pkextra').onclick=()=>{R.pick=null;receive(p.id,'extra',P.code)};$('pkno').onclick=()=>{R.pick=null;renderPick();focusScan()};return}
+ const lk=P.lookup,ranked=rankOpen(lk&&lk.found?lk.title+' '+(lk.brand||''):'');
+ const boostOrder=R.lastOrder;
+ let list=ranked.map(r=>({...r,boost:openLines(r.p.id).some(l=>l.orderId===boostOrder)?1:0}));
+ list.sort((a,b)=>(b.score-a.score)||(b.boost-a.boost));
+ if(!(lk&&lk.found))list.sort((a,b)=>b.boost-a.boost);
+ const f=filter.trim().toLowerCase();if(f)list=list.filter(r=>r.p.name.toLowerCase().includes(f));
+ const best=lk&&lk.found&&list[0]&&list[0].score>=.35?list[0]:null;
+ const status=P.code==='(none)'?'Item has no barcode. Pick it below.':P.looking?'Looking up this barcode…':lk&&lk.found?`Barcode lookup says: "${lk.title}"`:lk&&lk.busy?'The barcode lookup is busy right now. Pick the item below.':lk&&lk.error?'Barcode lookup is offline. Pick the item below.':'This barcode is new. Pick the item below; the app will remember it.';
+ const rem=p=>openLines(p.id).reduce((n,l)=>n+l.qtyOrdered-(l.qtyReceived||0),0);
+ $('rmain').innerHTML=`<div class="pick"><h3>Which item is this?</h3><p class="note" style="margin:0">${esc(status)}${P.code!=='(none)'?` · barcode ${esc(P.code)}`:''}</p>
+  ${best?`<div class="best">${img(best.p.photo)}<div><b>Is it this?</b><p>${esc(best.p.name)}</p><div class="btns"><button class="solid" type="button" data-pk="${esc(best.p.id)}">Yes, this one</button></div></div></div>`:''}
+  <input id="pkq" placeholder="Search expected items" value="${esc(filter)}">
+  <div class="pgrid">${list.slice(0,60).map(({p})=>`<button class="pc" type="button" data-pk="${esc(p.id)}">${img(p.photo)}<div><b>${esc(p.name)}</b><small>${rem(p)} still expected · ${esc(p.store||'')}</small></div></button>`).join('')||'<p class="note">Nothing is expected right now.</p>'}</div>
+  <div class="btns"><button type="button" id="pknew">Not on my list</button><button type="button" id="pkcancel">Cancel</button></div></div>`;
+ $('pkq').oninput=e=>{const v=e.target.value,pos=e.target.selectionStart;renderPick(v);const q=$('pkq');q.focus();q.setSelectionRange(pos,pos)};
+ $('pkcancel').onclick=()=>{R.pick=null;renderPick();focusScan()};
+ $('pknew').onclick=()=>notOnList(P.code);
+ $('rmain').querySelectorAll('[data-pk]').forEach(b=>b.onclick=()=>{const code=P.code;R.pick=null;receive(b.dataset.pk,code==='(none)'?'nobarcode':'pick',code==='(none)'?null:code)});
+}
+$('nobc').onclick=()=>{R.pick={code:'(none)'};renderPick();$('pkq').focus()};
+
+function receive(pid,how,code,note){
+ const p=S.products.get(pid);if(!p)return;
+ const line=openLines(pid)[0]||null,year=yearNow(),id=newItemId();
+ const raffle=!!p.raffle,it={productId:pid,lineId:line?.id||null,orderId:line?.orderId||null,year,price:price(p.unitCost,raffle),area:raffle?'raffle':'main',status:'in storage',boxId:R.box||null,receivedAt:serverTimestamp(),receivedOn:today(),via:how,code:code||null,reprints:0};
+ const b=writeBatch(db);
+ b.set(doc(db,'items',id),it);
+ if(line)b.set(doc(db,'lines',line.id),{qtyReceived:increment(1)},{merge:true});
+ const learn=code&&!(p.barcodes||[]).includes(code);
+ if(learn)b.set(doc(db,'products',pid),{barcodes:arrayUnion(code),upcCandidates:arrayRemove(code)},{merge:true});
+ b.commit().catch(x=>{flash('bad');msgMain('bad','Not saved: '+x.message)});
+ logScan(code||'(none)','receive',{itemId:id,productId:pid,via:how});
+ S.items.set(id,{...it,id,receivedOn:today()});if(line)line.qtyReceived=(line.qtyReceived||0)+1;
+ R.last=id;R.learned=learn?code:null;R.lastOrder=line?.orderId||R.lastOrder;R.pick=null;
+ flash('ok');renderReceive();
+ $('rmain').innerHTML=`<p class="msg ok">Received: ${esc(p.name)}</p>${note?`<p class="note">${esc(note)}</p>`:''}${learn&&how!=='barcode'?'<p class="note">Barcode remembered for next time.</p>':''}${!line?'<p class="note">Counted as an extra (more than were ordered).</p>':''}`;
+ if(autoPrint())printStickers(stickerHTML({...it,id},p));
+ focusScan();
+}
+const autoPrint=()=>{try{return localStorage.getItem('scs-autoprint')==='1'}catch(e){return false}};
+
+function renderLast(){
+ const it=R.last&&S.items.get(R.last);if(!it){$('rlast').innerHTML='';return}
+ const p=S.products.get(it.productId)||{},held=it.held;
+ $('rlast').innerHTML=`<div class="lastcard"><div class="row">${img(p.photo)}<div><h3>${esc(p.name||'')}</h3><p class="note" style="margin:4px 0 0">${esc(it.id)} · ${it.boxId?'box '+esc(it.boxId):'no box'}${it.area==='raffle'?' · raffle':''}</p></div></div>
+  ${held?'<p class="msg ask">Set aside for a raffle decision. No sticker yet.</p>':`<div>${stickerHTML(it,p)}</div>`}
+  <div class="btns">${held?'':'<button class="solid" type="button" id="lprint">Print sticker</button>'}<button type="button" id="lprice">Change price</button><button type="button" id="lundo">Undo</button>${!held&&it.area!=='raffle'?'<button type="button" id="lraffle">Suggest raffle</button>':''}</div>
+  <div class="btns pricebtns" id="lprices" hidden>${[1,2,3,4,5,10].map(v=>`<button type="button" data-price="${v}">$${v}</button>`).join('')}</div>
+  <label class="inline"><input type="checkbox" id="lauto" ${autoPrint()?'checked':''}>Print each sticker automatically (turn on once the printer is set up)</label></div>`;
+ drawBarcodes($('rlast'));
+ const pr=$('lprint');if(pr)pr.onclick=()=>{printStickers(stickerHTML(it,p));setDoc(doc(db,'items',it.id),{reprints:increment(1)},{merge:true}).catch(()=>{})};
+ $('lprice').onclick=()=>$('lprices').hidden=!$('lprices').hidden;
+ $('lprices').onclick=e=>{const v=e.target.closest('[data-price]');if(!v)return;const n=+v.dataset.price;setDoc(doc(db,'items',it.id),{price:n,priceOverride:true},{merge:true}).catch(x=>alert(x.message));S.items.set(it.id,{...it,price:n,priceOverride:true});renderLast();focusScan()};
+ $('lundo').onclick=()=>{const b=writeBatch(db);b.delete(doc(db,'items',it.id));if(it.lineId)b.set(doc(db,'lines',it.lineId),{qtyReceived:increment(-1)},{merge:true});if(R.learned&&R.last===it.id)b.set(doc(db,'products',it.productId),{barcodes:arrayRemove(R.learned)},{merge:true});b.commit().catch(x=>alert('Not undone: '+x.message));logScan(it.code||'(none)','undo',{itemId:it.id});const ln=S.lines.get(it.lineId);if(ln)ln.qtyReceived=Math.max(0,(ln.qtyReceived||1)-1);S.items.delete(it.id);R.last=null;R.learned=null;msgMain('ask','Undone. That item is not received.');renderReceive();focusScan()};
+ const rf=$('lraffle');if(rf)rf.onclick=()=>{setDoc(doc(db,'items',it.id),{held:true,raffleSuggested:true},{merge:true}).catch(x=>alert(x.message));S.items.set(it.id,{...it,held:true,raffleSuggested:true});renderLast();msgMain('ask','Set it aside. Brittney will decide; its sticker will show up here to print.');focusScan()};
+ $('lauto').onchange=e=>{try{localStorage.setItem('scs-autoprint',e.target.checked?'1':'0')}catch(x){}focusScan()};
+}
+function notOnList(code){
+ $('rmain').innerHTML=`<div class="pick"><h3>Not on my list</h3><p class="note" style="margin:0">Brittney will review it. ${code&&code!=='(none)'?'Barcode '+esc(code):''}</p>
+  <div class="lf"><label class="wide">What is it?<input id="nlname"></label><label>Category<select id="nlcat">${opts(CATS,'Not sure')}</select></label><label>Cost if known ($)<input id="nlcost" type="number" step="0.01" min="0"></label><label>Photo<input id="nlphoto" type="file" accept="image/*" capture="environment"></label></div>
+  <div class="btns"><button class="solid" type="button" id="nlgo">Receive it</button><button type="button" id="nlx">Cancel</button></div></div>`;
+ $('nlname').focus();
+ $('nlx').onclick=()=>{R.pick=null;renderPick();focusScan()};
+ $('nlgo').onclick=async()=>{
+  const name=$('nlname').value.trim();if(!name){$('nlname').focus();return}
+  const f=$('nlphoto').files[0],photo=f?await toPhoto(f):null,year=yearNow(),oid='unlisted-'+year,pid='p'+Date.now().toString(36)+'u',lid=`${oid}__${pid}__0`,cost=+$('nlcost').value||0;
+  const b=writeBatch(db);
+  if(!S.orders.has(oid))b.set(doc(db,'orders',oid),{orderNumber:'Not on any order '+year,store:'Other',orderDate:today(),year,inStore:false});
+  b.set(doc(db,'products',pid),{name,photo,category:$('nlcat').value||null,age:null,gender:null,unitCost:cost,store:'Other',raffle:false,firstYear:year,barcodes:code&&code!=='(none)'?[code]:[],needsReview:true,aiGuessed:[],note:'Added by receiving: not on any order',createdAt:serverTimestamp()});
+  b.set(doc(db,'lines',lid),{orderId:oid,productId:pid,qtyOrdered:1,qtyReceived:0,unitCost:cost});
+  b.commit().catch(x=>alert('Not saved: '+x.message));
+  if(!S.products.has(pid))S.products.set(pid,{id:pid,name,photo,unitCost:cost,barcodes:[],needsReview:true});if(!S.lines.has(lid))S.lines.set(lid,{id:lid,orderId:oid,productId:pid,qtyOrdered:1,qtyReceived:0,unitCost:cost});
+  receive(pid,'unlisted',null,'Added to Review for Brittney.');
+ };
+}
+function renderWaiting(){
+ const w=[...S.items.values()].filter(i=>i.needsPrint&&!i.held);
+ $('rwait').innerHTML=w.length?`<div class="waiting" style="margin-top:12px"><b>${w.length} sticker(s) ready to print</b> (raffle decisions came back) <button type="button" id="wprint">Print them</button></div>`:'';
+ const b=$('wprint');if(b)b.onclick=()=>{printStickers(w.map(i=>stickerHTML(i,S.products.get(i.productId))).join(''));const wb=writeBatch(db);w.forEach(i=>wb.set(doc(db,'items',i.id),{needsPrint:false},{merge:true}));wb.commit().catch(()=>{})};
+}
+function renderReceive(){
+ const t=today();$('rtoday').textContent=[...S.items.values()].filter(i=>i.receivedOn===t).length;
+ boxBar();renderWaiting();renderLast();
+ if(R.pick&&!$('rmain').querySelector('.pick'))renderPick();
+ focusScan();
+}
+
+/* ---------- clean up products on no order ---------- */
+const orphans=()=>{const used=new Set([...S.lines.values()].map(l=>l.productId));return [...S.products.values()].filter(p=>!used.has(p.id))};
+function renderOrph(){const n=orphans().length;$('orph').textContent=n?` ${n} product(s) aren't on any order (usually leftovers from test orders).`:' Every product is on an order.';$('orphgo').hidden=!n}
+$('orphgo').onclick=()=>{const b=$('orphgo');if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent=`Tap again to delete ${orphans().length} product(s)`;return}
+ b.dataset.sure='';b.textContent="Delete products that aren't on any order";const wb=writeBatch(db);orphans().forEach(p=>wb.delete(doc(db,'products',p.id)));wb.commit().catch(x=>alert('Not deleted: '+x.message))};
+
 /* ---------- order import (from the AI step) ---------- */
 let OIMP=null;
 const pidFor=upc=>upc?[...S.products.values()].find(p=>(p.barcodes||[]).includes(upc))?.id:null;
@@ -462,7 +703,7 @@ $('ogo').onclick=async()=>{
    let pid=pidFor(l.upc)||(l.upc&&newByUpc[l.upc]);
    if(pid&&!newByUpc[l.upc])nLinked++;
    if(!pid){pid='p'+Date.now().toString(36)+i+'x'+j;nNew++;if(l.upc)newByUpc[l.upc]=pid;
-    b.set(doc(db,'products',pid),{name:l.name,photo:l.photo||null,category:l.category||null,age:l.age||null,gender:l.gender||null,unitCost:l.unitCost,store:o.store,raffle:false,suggestRaffle:!!l.suggestRaffle,firstYear:year,barcodes:l.upc?[l.upc]:[],needsReview:true,aiGuessed:l.guessed||[],note:l.note||null,createdAt:serverTimestamp()})}
+    b.set(doc(db,'products',pid),{name:l.name,photo:l.photo||null,category:l.category||null,age:l.age||null,gender:l.gender||null,unitCost:l.unitCost,store:o.store,raffle:false,suggestRaffle:!!l.suggestRaffle,firstYear:year,barcodes:l.upc?[l.upc]:[],upcCandidates:l.upcCandidates||[],upcSource:l.upcSource||null,needsReview:true,aiGuessed:l.guessed||[],note:l.note||null,createdAt:serverTimestamp()})}
    b.set(doc(db,'lines',`${oid}__${pid}__${j}`),{orderId:oid,productId:pid,qtyOrdered:l.qty,qtyReceived:0,unitCost:l.unitCost,expectedDate:l.expectedDate||null,expectedGuessed:!!l.expectedGuessed});
   });
  });
@@ -477,22 +718,29 @@ function similar(p){
  return [...S.products.values()].filter(x=>x.id!==p.id&&!x.needsReview).map(x=>[sc(x.name),x]).filter(a=>a[0]>=.6).sort((a,b)=>b[0]-a[0]).slice(0,2).map(a=>a[1]);
 }
 function renderReview(){
+ const held=[...S.items.values()].filter(i=>i.held&&i.raffleSuggested);
+ const heldHTML=held.length?`<div class="rord"><h3>Raffle suggestions from receiving</h3></div>`+held.map(i=>{const p=S.products.get(i.productId)||{};return `<div class="rv" data-hold="${esc(i.id)}">${img(p.photo)}<div class="df"><b>${esc(p.name||'')}</b><span class="note">Cost ${money(p.unitCost)} · ${esc(i.id)} is set aside without a sticker.</span><div class="btns"><button class="solid" type="button" data-raf="yes">Make it a raffle item ($10)</button><button type="button" data-raf="no">No, regular price</button></div></div></div>`}).join(''):'';
  const todo=[...S.products.values()].filter(p=>p.needsReview);
  const byOrder=new Map();
  for(const p of todo){const ls=[...S.lines.values()].filter(l=>l.productId===p.id);const oid=ls[0]?.orderId||'none';if(!byOrder.has(oid))byOrder.set(oid,[]);byOrder.get(oid).push([p,ls])}
  $('rvall').hidden=!todo.length;
- $('rvlist').innerHTML=todo.length?[...byOrder].map(([oid,items])=>{const o=S.orders.get(oid)||{};return `<div class="rord"><h3>${esc(o.store||'')} · ${esc(o.orderNumber||oid)}</h3><span class="note">Ordered ${esc(o.orderDate||'—')}</span></div>${(o.notes||[]).map(n=>`<div class="flag">${esc(n)}</div>`).join('')}`+items.map(([p,ls])=>{
+ $('rvlist').innerHTML=heldHTML+(todo.length?[...byOrder].map(([oid,items])=>{const o=S.orders.get(oid)||{};return `<div class="rord"><h3>${esc(o.store||'')} · ${esc(o.orderNumber||oid)}</h3><span class="note">Ordered ${esc(o.orderDate||'—')}</span></div>${(o.notes||[]).map(n=>`<div class="flag">${esc(n)}</div>`).join('')}`+items.map(([p,ls])=>{
   const g=new Set(p.aiGuessed||[]),q=ls.reduce((n,l)=>n+l.qtyOrdered,0),sim=similar(p),sel=(k,list)=>`<label><span>${k[0].toUpperCase()+k.slice(1)}${g.has(k)?' <span class="guesstag">· AI guess</span>':''}</span><select data-f="${k}" class="${g.has(k)?'guess':''}">${opts(list,'—')}</select></label>`;
   return `<div class="rv" data-rv="${esc(p.id)}">${img(p.photo)}<div class="df">
    <div class="lf"><label>Name<input data-f="name" value="${esc(p.name)}"></label>${sel('category',CATS)}${sel('age',AGES)}${sel('gender',GENDERS)}<label>Cost<input data-f="unitCost" type="number" step="0.01" value="${esc(p.unitCost)}"></label></div>
-   <div class="meta"><label class="inline"><input type="checkbox" data-f="raffle" ${p.raffle?'checked':''}>Raffle ($10)${p.suggestRaffle?' <span class="guesstag">AI suggests raffle</span>':''}</label><span>${q} ordered · expected ${esc([...new Set(ls.map(l=>l.expectedDate).filter(Boolean))].join(', ')||'—')}${ls.some(l=>l.expectedGuessed)?' (estimated)':''} · ${p.barcodes?.length?'barcode '+esc(p.barcodes[0]):'no barcode yet'} · sticker <b class="price">$${price(p.unitCost,p.raffle)}</b>${p.note?' · '+esc(p.note):''}</span><button class="solid" type="button" data-ok>Looks right</button></div>
+   <div class="meta"><label class="inline"><input type="checkbox" data-f="raffle" ${p.raffle?'checked':''}>Raffle ($10)${p.suggestRaffle?' <span class="guesstag">AI suggests raffle</span>':''}</label><label style="display:flex;gap:6px;align-items:center">Barcode<input data-f="barcode" value="${esc((p.barcodes||[])[0]||'')}" placeholder="${p.upcCandidates?.length?'Possible: '+esc(p.upcCandidates.join(', ')):'None found: paste one'}" style="width:15ch;min-height:34px" inputmode="numeric"></label><span>${q} ordered · expected ${esc([...new Set(ls.map(l=>l.expectedDate).filter(Boolean))].join(', ')||'—')}${ls.some(l=>l.expectedGuessed)?' (estimated)':''} · sticker <b class="price">$${price(p.unitCost,p.raffle)}</b>${p.note?' · '+esc(p.note):''}</span><button class="solid" type="button" data-ok>Looks right</button></div>
    ${sim.map(x=>`<div class="flag">Looks like a product you already have: <b>${esc(x.name)}</b>${x.y2026?.left?` (${x.y2026.left} left over from 2026${x.y2026.plan?', '+esc(x.y2026.plan):''})`:''} <button type="button" data-link="${esc(x.id)}">Same item: link them</button></div>`).join('')}
-   </div></div>`}).join('')}).join(''):'<p class="note">Nothing to review. Import an order file from the Import tab.</p>';
- document.querySelectorAll('[data-rv]').forEach(el=>{const p=S.products.get(el.dataset.rv);['category','age','gender'].forEach(k=>el.querySelector(`[data-f=${k}]`).value=p[k]||'')});
+   </div></div>`}).join('')}).join(''):held.length?'':'<p class="note">Nothing to review. Import an order file from the Import tab.</p>');
+ document.querySelectorAll('[data-rv]').forEach(el=>{const p=S.products.get(el.dataset.rv);if(!p)return;['category','age','gender'].forEach(k=>el.querySelector(`[data-f=${k}]`).value=p[k]||'')});
 }
-const readRv=el=>{const f=k=>el.querySelector(`[data-f=${k}]`);return{name:f('name').value.trim(),category:f('category').value||null,age:f('age').value||null,gender:f('gender').value||null,unitCost:+f('unitCost').value||0,raffle:f('raffle').checked}};
+const readRv=el=>{const f=k=>el.querySelector(`[data-f=${k}]`),bc=f('barcode').value.replace(/\D/g,''),p=S.products.get(el.dataset.rv)||{};return{barcodes:bc?[...new Set([bc,...(p.barcodes||[])])]:(p.barcodes||[]),name:f('name').value.trim(),category:f('category').value||null,age:f('age').value||null,gender:f('gender').value||null,unitCost:+f('unitCost').value||0,raffle:f('raffle').checked}};
 $('rvlist').addEventListener('change',e=>{const s=e.target.closest('select.guess');if(s){s.classList.remove('guess');s.parentElement.querySelector('.guesstag')?.remove()}});
 $('rvlist').addEventListener('click',e=>{
+ const h=e.target.closest('[data-hold]'),rb=e.target.closest('[data-raf]');
+ if(h&&rb){const it=S.items.get(h.dataset.hold),yes=rb.dataset.raf==='yes',p=S.products.get(it.productId),b=writeBatch(db);
+  b.set(doc(db,'items',it.id),yes?{held:false,needsPrint:true,area:'raffle',price:10}:{held:false,raffleSuggested:false,needsPrint:true},{merge:true});
+  if(yes&&p)b.set(doc(db,'products',p.id),{raffle:true},{merge:true});
+  b.commit().catch(x=>alert('Not saved: '+x.message));return}
  const el=e.target.closest('[data-rv]');if(!el)return;const id=el.dataset.rv;
  if(e.target.closest('[data-ok]')){setDoc(doc(db,'products',id),{...readRv(el),needsReview:false,aiGuessed:[],reviewedAt:serverTimestamp()},{merge:true}).catch(x=>alert('Not saved: '+x.message));return}
  const lk=e.target.closest('[data-link]');if(lk){const to=lk.dataset.link,p=S.products.get(id),t=S.products.get(to),b=writeBatch(db);
@@ -533,5 +781,7 @@ $('igo').onclick=async()=>{
 sync();
 }
 </script>
+<div class="flash" id="flash"></div>
+<div id="printarea"></div>
 </body>
 </html>
